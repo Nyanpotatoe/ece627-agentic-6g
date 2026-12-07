@@ -41,7 +41,7 @@ def vals(rows, key, **where):
 def save(fig, out, name):
     Path(out, "figs").mkdir(parents=True, exist_ok=True)
     fig.tight_layout()
-    fig.savefig(Path(out, "figs", name + ".png"), dpi=150)
+    fig.savefig(Path(out, "figs", name + ".png"), dpi=150, bbox_inches="tight")
     plt.close(fig)
 
 
@@ -139,7 +139,8 @@ def fig_ablation_mismatch(out):
                        capsize=2, label=v.replace("agentic_", "ag_"))
             ax.set_xticks(range(len(conds)), [c for c, _ in conds], rotation=20)
             ax.set_title("Ablation: " + t)
-        axs[0].legend(frameon=False, fontsize=7)
+        fig.legend(*axs[0].get_legend_handles_labels(), frameon=False, fontsize=8, ncol=3, loc="upper center",
+                   bbox_to_anchor=(0.36, 1.08))
     if mm:
         for e, ls in ((0.0, "-"), (0.3, "--")):
             xs = [0.0, 2.0, 4.0]
