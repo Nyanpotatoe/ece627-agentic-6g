@@ -15,13 +15,13 @@ CONTROLLERS = ["static", "ppo", "ppo_ft", "agentic", "agentic_nomem",
 
 @pytest.fixture(scope="module")
 def ppo_path(tmp_path_factory):
-    """Tiny 256-step PPO model trained once (module P2 API: train(cfg, path))."""
+    """Tiny 256-step PPO model trained once ."""
     from agentic6g.config import load_config
     from agentic6g.controllers import ppo
     cfg = load_config()
     cfg["ppo"]["total_steps"] = 256
     path = str(tmp_path_factory.mktemp("ppo") / "model")
-    ppo.train(cfg, path)
+    ppo.train_ppo(cfg, path)
     return path
 
 

@@ -1,7 +1,7 @@
 """AgenticController: perceive, remember, plan with tools, safety check, act, reflect."""
 import numpy as np
 
-from ...plans import F_SPLITS, PLANS, utility
+from ...plans import PLANS, utility
 from . import llm, safety, tools
 from .memory import Memory
 
@@ -15,9 +15,6 @@ def perceive(state, cfg):
                     + [f(state["arrival_mbps"], s) for s in range(3)]
                     + [f(state["queue_mbit"], s) for s in range(3)]
                     + [it["w_thr"], it["w_energy"], it["w_sla"], state["n_rb_avail"] / cfg["radio"]["n_rb"]])
-
-
-N_F, N_REFINE = len(F_SPLITS), 5
 
 
 def _viol(m):
@@ -47,18 +44,10 @@ class AgenticController:
         fs, ctx, intent = tools.forecast(self.hist), perceive(st, self.cfg), st["intent"]
         mr = tools.min_resource(fs, cfg)[0] * (1 + self.margin)  # cheap prune before any what-if
         cand = [i for i, p in enumerate(PLANS) if p["beta"][0] >= mr]
-        # shortcut: what-if is ~1.5 ms/plan, so screen one CPU split per (beta, power) group, then
-        # refine all CPU splits of the best groups; upgrade to full 90-plan scoring if evaluate gets faster
         ms, score, pv = {}, {}, {}
-
-        def scan(idx):
-            for i in idx:
-                ms[i] = tools.what_if(fs, i, cfg, self.mismatch)
-                score[i], pv[i] = utility(ms[i], intent), _viol(ms[i])
-
-        scan([i for i in cand if i % N_F == 0])
-        top = sorted(score, key=lambda i: -score[i])[:N_REFINE]
-        scan([j for i in top for j in range(i - i % N_F, i - i % N_F + N_F) if j in cand and j not in ms])
+        for i in cand:
+            ms[i] = tools.what_if(fs, i, cfg, self.mismatch)
+            score[i], pv[i] = utility(ms[i], intent), _viol(ms[i])
         if self.use_memory and self.memory.n_neighbors() >= 3:
             for p, u, v in self.memory.query(ctx):
                 if p in score:
@@ -99,18 +88,37 @@ class AgenticController:
         return self.hist[-1]["intent"]
 
 
-def warmup(cfg, episodes=None, **kw):
-    """Run a fresh agent on nominal traffic (no change, some exploration) to fill its memory; returns it."""
+def warmup(cfg, episodes=None, ckpt=None, **kw):
+    """Run a fresh agent on nominal traffic (no change, some exploration) to fill its memory; returns it.
+
+    With ckpt (path prefix) memory and per-episode utility are saved every 5 episodes and resumed.
+    shortcut: the safety margin and exploration RNG restart on resume, not restored."""
+    import os
     from ...env import EdgeNetEnv
-    ctrl = AgenticController(cfg, explore=0.2, **kw)
-    for ep in range(episodes if episodes is not None else cfg["agent"]["warmup_episodes"]):
+    from ...progress import Tracker
+    n = episodes if episodes is not None else cfg["agent"]["warmup_episodes"]
+    ctrl, ctrl.warm_util = AgenticController(cfg, explore=0.2, **kw), []  # warm_util: mean reward per episode
+    if ckpt and os.path.exists(ckpt + ".npz"):
+        ctrl.memory.load(ckpt + ".npz")
+        ctrl.warm_util = np.loadtxt(ckpt + "_util.txt", ndmin=1).tolist()
+    trk = Tracker("warmup", n, "episodes")
+    trk.tick(done=len(ctrl.warm_util))
+    for ep in range(len(ctrl.warm_util), n):
         env = EdgeNetEnv(cfg, "nominal", None, seed=10_000 + ep)
         obs, done = env.reset(), False
         ctrl.reset()
+        rs = []
         while not done:
             a = ctrl.act(obs)
             obs, r, done, info = env.step(a)
             ctrl.observe(obs, a, r, info)
+            rs.append(r)
+        ctrl.warm_util.append(float(np.mean(rs)))
+        trk.tick()
+        if ckpt and (ep + 1) % 5 == 0:
+            os.makedirs(os.path.dirname(ckpt) or ".", exist_ok=True)
+            ctrl.memory.save(ckpt + ".npz")
+            np.savetxt(ckpt + "_util.txt", ctrl.warm_util)
     ctrl.explore = 0.0
     ctrl.reset()
     return ctrl
