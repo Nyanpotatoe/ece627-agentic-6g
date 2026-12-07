@@ -213,7 +213,12 @@ def suite_latency(out, seeds, quick):
 
 
 def suite_ablation(out, seeds, quick):
-    suite_h1(out, seeds, quick, ("agentic", "agentic_nomem", "agentic_norefl"), "ablation")
+    vs = ("agentic", "agentic_nomem", "agentic_norefl")
+    jobs = jobs_for(quick, seeds, vs, h1_cases())
+    for n, e in ((2, 0), (4, 0), (0, 0.3)):  # same variants under a mismatched twin
+        jobs += jobs_for(quick, seeds, [(v, {"mismatch": {"csi_noise_db": n, "pathloss_exp_err": e}},
+                                         {"csi_noise_db": n, "pathloss_exp_err": e}) for v in vs], h1_cases())
+    write_csv(f"{out}/ablation.csv", rows_of(run_jobs(jobs, "ablation", out)))
 
 
 def suite_mismatch(out, seeds, quick):
@@ -237,45 +242,6 @@ def suite_finetune(out, seeds, quick):
                 path = finetune_ppo(cfg, PPO_PATH, ch, ld, steps)
                 wall = time.perf_counter() - t0  # shortcut: after a resume this covers only the last segment
                 _ckpt_add(f"{out}/ckpt/finetune_models.jsonl", {"key": key, "path": path, "wall": wall})
-            print(f"  fine-tuned {ld}/{ch} in {wall:.1f} s", flush=True)
-            jobs += jobs_for(quick, fs, [("fixed", {"idx": i}, {"plan": i})], [(ld, ch, m)])
-    fres = run_jobs(jobs, "h2", out, "h2 hindsight")
-    best = {}  # case -> plan -> list of (meta, summary)
-    for m, s, _, _ in fres:
-        best.setdefault((m["load"], m["rb_loss"], m["edge_db"]), {}).setdefault(m["plan"], []).append((m, s))
-    for case, byplan in best.items():
-        top = max(byplan.values(), key=lambda L: np.mean([s["utility_post"] for _, s in L]))
-        rows += [{**m, **s, "controller": "best_fixed"} for m, s in top]
-    write_csv(f"{out}/h2.csv", rows)
-
-
-def suite_latency(out, seeds, quick):
-    cases = [("nominal", "tighter_sla", {"load": "nominal", "change": "tighter_sla"})]
-    res = run_jobs(jobs_for(quick, seeds, ["static", "ppo", "agentic"], cases), "latency", out)
-    write_csv(f"{out}/latency.csv", [{"controller": m["controller"], "seed": m["seed"], "step": t, "latency_ms": l}
-                                     for m, _, _, lat in res for t, l in enumerate(lat)])
-
-
-def suite_ablation(out, seeds, quick):
-    suite_h1(out, seeds, quick, ("agentic", "agentic_nomem", "agentic_norefl"), "ablation")
-
-
-def suite_mismatch(out, seeds, quick):
-    ctrls = [("agentic_mismatch", {"mismatch": {"csi_noise_db": n, "pathloss_exp_err": e}},
-              {"csi_noise_db": n, "pathloss_exp_err": e}) for n in (0, 2, 4) for e in (0, 0.3)]
-    res = run_jobs(jobs_for(quick, seeds, ctrls, h1_cases()), "mismatch", out)
-    write_csv(f"{out}/mismatch.csv", rows_of(res))
-
-
-def suite_finetune(out, seeds, quick):
-    from agentic6g.controllers.ppo import finetune_ppo
-    cfg, rows, jobs = get_cfg(quick), [], []
-    steps = 512 if quick else None
-    for ld in LOADS:
-        for ch in CHANGES:
-            t0 = time.perf_counter()
-            path = finetune_ppo(cfg, PPO_PATH, ch, ld, steps)
-            wall = time.perf_counter() - t0
             print(f"  fine-tuned {ld}/{ch} in {wall:.1f} s", flush=True)
             jobs += jobs_for(quick, seeds, ["ppo", ("ppo_ft", {"model_path": path}, {"ft_wall_s": wall}), "agentic"],
                              [(ld, ch, {"load": ld, "change": ch})])
@@ -315,7 +281,7 @@ if __name__ == "__main__":
         shutil.rmtree("models/ckpt", ignore_errors=True)
     names = list(SUITES) if a.suite == "all" else [a.suite]
     nplan = len(range(0, len(PLANS), 9)) + 1 if a.quick else len(PLANS)
-    est = {"h1": 24, "ablation": 24, "latency": 3, "mismatch": 48, "finetune": 24}  # jobs per seed
+    est = {"h1": 24, "ablation": 96, "latency": 3, "mismatch": 48, "finetune": 24}  # jobs per seed
     total = sum(est.get(n, 36) * seeds for n in names) + ("h2" in names) * 12 * nplan * min(seeds, 2 if a.quick else 5)
     OVERALL = Tracker("overall", total)
     ensure_models(get_cfg(a.quick), a.quick)
