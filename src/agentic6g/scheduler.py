@@ -9,7 +9,7 @@ def split_rbs(a, n_min, budget):
     if n_min.sum() >= budget:  # infeasible: scale minimums down proportionally
         return n_min * (budget / n_min.sum()) if n_min.sum() > 0 else np.full(len(a), budget / len(a))
     lo, hi = 1e-18, 1e18  # sum(n) decreases in lam; keep hi feasible (sum <= budget)
-    for _ in range(200):
+    for _ in range(50):
         lam = np.sqrt(lo * hi)
         if np.maximum(n_min, np.sqrt(a / lam)).sum() > budget:
             lo = lam

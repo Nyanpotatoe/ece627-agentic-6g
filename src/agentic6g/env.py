@@ -43,6 +43,8 @@ class EdgeNetEnv:
         self.queue = np.zeros(self.N)
         self.t = 0
         self.last = {"viol": np.zeros(3), "power_frac": 0.0, "thr_E_norm": 0.0}
+        if self.change is not None and c["time"]["change_at"] == 0:
+            self._apply_change()
         self._draw_arrivals()
         return self._obs()
 
