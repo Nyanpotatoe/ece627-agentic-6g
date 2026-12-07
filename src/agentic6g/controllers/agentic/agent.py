@@ -47,7 +47,7 @@ class AgenticController:
         ms, score, pv = {}, {}, {}
         for i in cand:
             ms[i] = tools.what_if(fs, i, cfg, self.mismatch)
-            score[i], pv[i] = utility(ms[i], intent), _viol(ms[i])
+            score[i], pv[i] = utility(dict(ms[i], viol=tools.tight_viol(ms[i], fs, self.margin)), intent), _viol(ms[i])  # pv: untightened
         if self.use_memory and self.memory.n_neighbors() >= 3:
             for p, u, v in self.memory.query(ctx):
                 if p in score:

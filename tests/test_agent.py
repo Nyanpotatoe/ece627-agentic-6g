@@ -60,3 +60,22 @@ def test_reflection_margin(cfg):
     ag.last = (ag.last[0], a, 1.0)  # predicted viol high -> realized not worse
     ag.observe(obs, a, r, dict(info, viol=np.zeros(3)))
     assert ag.margin < m0 + ag.step
+
+
+def test_reflection_margin_and_tightened_scoring(cfg):
+    from agentic6g.controllers.agentic import tools
+    env = EdgeNetEnv(cfg, "nominal", None, seed=0)
+    obs = env.reset()
+    c = AgenticController(cfg)
+    c.act(obs)
+    m0 = c.margin
+    ctx, best, _ = c.last
+    c.last = (ctx, best, 0.0)  # optimistic prediction
+    _, r, _, info = env.step(best)
+    info = dict(info, viol=np.ones(3))  # realized violations far above the prediction
+    c.observe(obs, best, r, info)
+    assert c.margin > m0
+    m = tools.what_if(tools.forecast([obs["state"]]), best, cfg)
+    st = obs["state"]
+    assert tools.tight_viol(m, st, 0.0).sum() == pytest.approx(m["viol"].sum())
+    assert tools.tight_viol(m, st, 0.5).sum() > m["viol"].sum()

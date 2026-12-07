@@ -42,7 +42,7 @@ def evaluate(state, plan, cfg):
     uv[m2] = rate[m2] < sla["mmtc_rate_mbps"] * (1 - 1e-6)  # viol[2] = fraction of mMTC users not served
     served = np.minimum(rate, Q / dt + A)
     thr_E = float(served[m1].sum())
-    return {"rate_mbps": rate, "delay_ms": delay, "user_viol": uv,
+    return {"rate_mbps": rate, "delay_ms": delay, "user_viol": uv, "snr_db": snr,
             "viol": np.array([uv[sl == k].mean() for k in range(3)]),
             "thr_E_mbps": thr_E, "thr_E_norm": thr_E / (m1.sum() * cfg["sla"]["embb_rate_mbps"]),
             "power_w": float(P), "power_frac": float(plan["p_frac"]),

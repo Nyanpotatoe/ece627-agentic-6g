@@ -46,3 +46,12 @@ def min_resource(state, cfg):
     for s, t in tgt.items():
         need = np.where(sl == s, np.ceil(t / np.maximum(per_rb, 1e-9)), need)
     return np.array([need[sl == s].sum() for s in range(3)]) / n_av
+
+
+def tight_viol(m, state, margin, sla=None):
+    """Per-slice violation fraction under a margin-tightened SLA test (SNR +10*margin dB, delay/rate by margin)."""
+    sla, sl = sla or state["sla"], np.asarray(state["slice"])
+    r, d, snr = np.asarray(m["rate_mbps"]), np.asarray(m["delay_ms"]), np.asarray(m["snr_db"])
+    uv = np.where(sl == 0, (d > sla["urllc_delay_ms"] * (1 - margin)) | (snr < sla["urllc_snr_db"] + 10 * margin),
+                  np.where(sl == 1, r < sla["embb_rate_mbps"] * (1 + margin), r < sla["mmtc_rate_mbps"] * (1 + margin)))
+    return np.array([uv[sl == k].mean() if (sl == k).any() else 0.0 for k in range(3)])

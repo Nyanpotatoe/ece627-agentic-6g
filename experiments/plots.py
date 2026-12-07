@@ -127,9 +127,19 @@ def fig_ablation_mismatch(out):
     ab, mm = load(out, "ablation"), load(out, "mismatch")
     fig, axs = plt.subplots(1, 3, figsize=(11, 3))
     if ab:
-        for ax, (k, t, s) in zip(axs[:2], (("utility", "Utility", 1), ("viol", "SLA violations (%)", 100))):
-            bars(ax, ab, k, ["agentic", "agentic_nomem", "agentic_norefl"], s)
+        conds = [("exact", {"csi_noise_db": "", "pathloss_exp_err": ""}),
+                 ("CSI 2 dB", {"csi_noise_db": 2.0, "pathloss_exp_err": 0.0}),
+                 ("CSI 4 dB", {"csi_noise_db": 4.0, "pathloss_exp_err": 0.0}),
+                 ("PL err 0.3", {"csi_noise_db": 0.0, "pathloss_exp_err": 0.3})]
+        vs = ["agentic", "agentic_nomem", "agentic_norefl"]
+        for ax, (k, t, sc) in zip(axs[:2], (("utility", "Utility", 1), ("viol", "SLA violations (%)", 100))):
+            for j, v in enumerate(vs):
+                m, h = zip(*[mean_ci95([x * sc for x in vals(ab, k, controller=v, **w)]) for _, w in conds])
+                ax.bar(np.arange(len(conds)) + 0.27 * (j - 1), m, 0.27, yerr=np.nan_to_num(h), color=COL[v],
+                       capsize=2, label=v.replace("agentic_", "ag_"))
+            ax.set_xticks(range(len(conds)), [c for c, _ in conds], rotation=20)
             ax.set_title("Ablation: " + t)
+        axs[0].legend(frameon=False, fontsize=7)
     if mm:
         for e, ls in ((0.0, "-"), (0.3, "--")):
             xs = [0.0, 2.0, 4.0]
@@ -152,7 +162,7 @@ def fig_finetune(out):
         m, h = zip(*[mean_ci95(vals(rows, "utility_post", controller=c, change=ch)) for ch in CHANGES])
         axs[0].bar(np.arange(4) + 0.27 * (j - 1), m, 0.27, yerr=np.nan_to_num(h), color=COL[c], capsize=2, label=c)
     axs[0].set_xticks(range(4), [c.replace("_", " ") for c in CHANGES], rotation=20)
-    axs[0].set(ylabel="Post-change utility")
+    axs[0].set(ylabel="Post-change utility", title="Post-change utility by change")
     axs[0].legend(frameon=False)
     w = [np.mean(vals(rows, "ft_wall_s", controller="ppo_ft", change=ch) or [np.nan]) for ch in CHANGES]
     axs[1].bar(range(4), w, color=COL["ppo_ft"])
