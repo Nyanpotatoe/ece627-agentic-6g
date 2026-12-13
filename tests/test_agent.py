@@ -79,3 +79,18 @@ def test_reflection_margin_and_tightened_scoring(cfg):
     st = obs["state"]
     assert tools.tight_viol(m, st, 0.0).sum() == pytest.approx(m["viol"].sum())
     assert tools.tight_viol(m, st, 0.5).sum() > m["viol"].sum()
+
+
+def test_llm_planner_guardrail(cfg, monkeypatch):
+    import io
+    import json
+    from agentic6g.controllers.agentic import llm
+
+    c = {**cfg, "agent": {**cfg["agent"], "llm_url": "http://x", "llm_model": "m"}}
+    cands = [{"plan_idx": 3}, {"plan_idx": 7}]
+    reply = lambda t: io.BytesIO(json.dumps({"choices": [{"message": {"content": t}}]}).encode())
+    monkeypatch.setattr(llm.urllib.request, "urlopen", lambda req, timeout: reply('ok {"plan_idx": 7, "reason": "r"}'))
+    assert llm.choose({}, cands, c) == 7
+    monkeypatch.setattr(llm.urllib.request, "urlopen", lambda req, timeout: reply('{"plan_idx": 99}'))
+    assert llm.choose({}, cands, c) is None  # not a verified candidate
+    assert llm.choose({}, cands, cfg) is None  # empty URL -> error -> fallback
