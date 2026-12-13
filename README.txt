@@ -117,15 +117,9 @@ agentic6g.config.load_config(path=None, **overrides).
 
 Optional LLM planner
 --------------------
-To turn it on, set this in configs/default.yaml:
-    agent:
-      use_llm: true
-      llm_model: <the model name>
-Then set an API key before running:
-    set LLM_API_KEY=...        (Windows cmd)
-    export LLM_API_KEY=...     (bash)
-  - The agent sends the top 5 safe plans to the LLM and asks it to
-    choose one.
+To turn it on, set use_llm: true under agent in configs/default.yaml, and set the
+API key environment variable read by src/agentic6g/controllers/agentic/llm.py.
+  - The agent sends the top 5 safe plans to the LLM and asks it to choose one.
   - An invalid answer, a timeout or any API error falls back to the tool-ranked best
     plan.
   - The reported results don't use the LLM planner.
